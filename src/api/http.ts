@@ -375,10 +375,14 @@ async function handleResponse(
     }
 
     if (code === 13) {
-      // const { logout } = getAuthStore()
-      // logout()
-      // window.location.href = '#/login'
-      throw new Error(text);
+      // Local deployments hand out a one-week access token with no refresh
+      // endpoint, and the auth state is persisted, so an aged session reaches
+      // every surface as a raw "Could not validate credentials" banner with
+      // empty lists. Tag the failure so `proxyFetchRequest` can mint a fresh
+      // local session and retry once instead of leaving the UI half-dead.
+      const err: any = new Error(text);
+      err.code = 13;
+      throw err;
     }
 
     if (!res.ok) {
@@ -667,6 +671,178 @@ export async function getProxyBaseURL() {
   }
 }
 
+/**
+ * Silent session renewal after the API answers `code 13`.
+ *
+ * The access token lives one week and nothing renews it, so an aged session
+ * used to surface as a raw "Could not validate credentials" banner on every
+ * screen while the stale token stayed persisted. Recovery has two layers:
+ *
+ *  1. exchange the stored 30-day refresh token at `/v1/user/refresh`, then
+ *  2. fall back to `auto-login`, which only a local deployment exposes and
+ *     always succeeds for the machine owner.
+ *
+ * Coalesced through a single in-flight promise so a burst of failing requests
+ * renews the session once instead of racing.
+ */
+let sessionRecovery: Promise<boolean> | null = null;
+
+function renewalHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { ...defaultHeaders };
+  if (import.meta.env.DEV) {
+    const targetUrl = import.meta.env.VITE_BASE_URL;
+    if (targetUrl) {
+      headers['X-Proxy-Target'] = targetUrl;
+    }
+  }
+  return headers;
+}
+
+/**
+ * The API answers failures with HTTP 200 and `{ code, text }`, so a transport
+ * check is not enough to tell a renewal from a rejection.
+ */
+function isApiFailure(payload: any): boolean {
+  return (
+    !payload ||
+    typeof payload !== 'object' ||
+    (typeof payload.code === 'number' && payload.code !== 0) ||
+    (typeof payload.code === 'string' && payload.code !== '0') ||
+    typeof payload.text === 'string'
+  );
+}
+
+async function postAuthEndpoint(
+  path: string,
+  body: Record<string, unknown>
+): Promise<any | null> {
+  try {
+    const baseURL = await getProxyBaseURL();
+    const res = await fetch(`${baseURL}${path}`, {
+      method: 'POST',
+      headers: renewalHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return null;
+    const payload = await res.json().catch(() => null);
+    return isApiFailure(payload) ? null : payload;
+  } catch {
+    return null;
+  }
+}
+
+type RenewedSession = {
+  token: string;
+  refresh_token: string | null;
+  email: string | null;
+};
+
+function readRenewedSession(
+  payload: any,
+  previousRefreshToken: string | null
+): RenewedSession | null {
+  // `/refresh` answers `access_token`, `/auto-login` answers `token`.
+  const token =
+    typeof payload?.access_token === 'string' && payload.access_token
+      ? payload.access_token
+      : typeof payload?.token === 'string' && payload.token
+        ? payload.token
+        : '';
+  if (!token) return null;
+  const refreshToken =
+    typeof payload.refresh_token === 'string' && payload.refresh_token
+      ? payload.refresh_token
+      : previousRefreshToken;
+  return {
+    token,
+    refresh_token: refreshToken,
+    email: typeof payload.email === 'string' ? payload.email : null,
+  };
+}
+
+async function renewStoredSession(): Promise<RenewedSession | null> {
+  const { refresh_token } = getAuthStore();
+  if (!refresh_token) return null;
+  const payload = await postAuthEndpoint('/api/v1/user/refresh', {
+    refresh_token,
+  });
+  return readRenewedSession(payload, refresh_token);
+}
+
+async function renewLocalSession(): Promise<RenewedSession | null> {
+  if (import.meta.env.VITE_USE_LOCAL_PROXY !== 'true') return null;
+  const payload = await postAuthEndpoint('/api/v1/user/auto-login', {});
+  return readRenewedSession(payload, null);
+}
+
+async function recoverSession(error: any): Promise<boolean> {
+  if (error?.code !== 13) return false;
+  return renewAndStore();
+}
+
+async function renewAndStore(): Promise<boolean> {
+  if (sessionRecovery) return sessionRecovery;
+
+  sessionRecovery = (async () => {
+    try {
+      const auth = getAuthStore();
+      const renewed =
+        (await renewStoredSession()) ?? (await renewLocalSession());
+      if (!renewed) return false;
+      auth.setAuth({
+        token: renewed.token,
+        refresh_token: renewed.refresh_token,
+        username: auth.username ?? '',
+        email: renewed.email ?? auth.email ?? '',
+      });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      // Allow a later expiry to renew again, but never in a tight loop.
+      setTimeout(() => {
+        sessionRecovery = null;
+      }, 2000);
+    }
+  })();
+
+  return sessionRecovery;
+}
+
+/** Seconds of validity left in a JWT, or 0 when the payload is unreadable. */
+function tokenSecondsRemaining(token: string): number {
+  const encoded = token.split('.')[1];
+  if (!encoded) return 0;
+  try {
+    const json = JSON.parse(
+      atob(encoded.replace(/-/g, '+').replace(/_/g, '/'))
+    );
+    const exp = typeof json?.exp === 'number' ? json.exp : 0;
+    if (!exp) return 0;
+    return exp - Date.now() / 1000;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Renew a session that is close to expiry before anything depends on it.
+ *
+ * Retrying a rejected request covers plain API calls, but a chat stream or a
+ * long MCP tool call that starts on a nearly expired token dies mid-flight
+ * with no chance to retry. Called once per boot; silent on failure because
+ * `recoverSession` still handles a late rejection.
+ */
+export async function ensureFreshSession(
+  renewWindowSeconds = 2 * 24 * 60 * 60
+): Promise<void> {
+  const { token } = getAuthStore();
+  if (!token) return;
+  const remaining = tokenSecondsRemaining(token);
+  if (remaining > renewWindowSeconds) return;
+  await renewAndStore();
+}
+
 async function proxyFetchRequest(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
@@ -677,59 +853,71 @@ async function proxyFetchRequest(
   const baseURL = await getProxyBaseURL();
   const fullUrl = `${baseURL}${url}`;
   assertRequestAccount(requestOptions);
-  const { token } = getAuthStore();
 
-  const headers: Record<string, string> = {
-    ...defaultHeaders,
-    ...customHeaders,
-  };
+  const buildHeaders = (token: string | null) => {
+    const headers: Record<string, string> = {
+      ...defaultHeaders,
+      ...customHeaders,
+    };
 
-  if (!url.includes('http://') && !url.includes('https://') && token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  if (import.meta.env.DEV) {
-    const targetUrl = import.meta.env.VITE_BASE_URL;
-    if (targetUrl) {
-      headers['X-Proxy-Target'] = targetUrl;
+    if (!url.includes('http://') && !url.includes('https://') && token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
-  }
 
-  requestOptions.beforeRequest?.();
-  const options: RequestInit = {
-    method,
-    headers,
-    signal: requestOptions.signal,
+    if (import.meta.env.DEV) {
+      const targetUrl = import.meta.env.VITE_BASE_URL;
+      if (targetUrl) {
+        headers['X-Proxy-Target'] = targetUrl;
+      }
+    }
+
+    return headers;
   };
 
-  if (method === 'GET') {
-    const query = data
-      ? '?' +
-        Object.entries(data)
-          .map(
-            ([key, val]) =>
-              `${encodeURIComponent(key)}=${encodeURIComponent(val)}`
-          )
-          .join('&')
-      : '';
-    return accountResponse(
-      handleResponse(
+  const issue = (token: string | null) => {
+    requestOptions.beforeRequest?.();
+    const options: RequestInit = {
+      method,
+      headers: buildHeaders(token),
+      signal: requestOptions.signal,
+    };
+
+    if (method === 'GET') {
+      const query = data
+        ? '?' +
+          Object.entries(data)
+            .map(
+              ([key, val]) =>
+                `${encodeURIComponent(key)}=${encodeURIComponent(val)}`
+            )
+            .join('&')
+        : '';
+      return handleResponse(
         fetch(fullUrl + query, options),
         undefined,
         requestOptions
-      ),
+      );
+    }
+
+    if (data) {
+      options.body = JSON.stringify(data);
+    }
+
+    return handleResponse(fetch(fullUrl, options), undefined, requestOptions);
+  };
+
+  try {
+    return await accountResponse(
+      issue(getAuthStore().token ?? null),
+      requestOptions
+    );
+  } catch (error) {
+    if (!(await recoverSession(error))) throw error;
+    return accountResponse(
+      issue(getAuthStore().token ?? null),
       requestOptions
     );
   }
-
-  if (data) {
-    options.body = JSON.stringify(data);
-  }
-
-  return accountResponse(
-    handleResponse(fetch(fullUrl, options), undefined, requestOptions),
-    requestOptions
-  );
 }
 
 export const proxyFetchGet = (

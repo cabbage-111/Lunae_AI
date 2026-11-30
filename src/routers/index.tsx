@@ -12,7 +12,7 @@
 // limitations under the License.
 // ========= Copyright 2025-2026 @ Eigent.ai All Rights Reserved. =========
 
-import { proxyFetchPost } from '@/api/http';
+import { ensureFreshSession, proxyFetchPost } from '@/api/http';
 import { isDesktop } from '@/client/platform';
 import { useAuthStore } from '@/store/authStore';
 import { lazy, useEffect, useReducer } from 'react';
@@ -103,6 +103,11 @@ const ProtectedRoute = () => {
         dispatch({ type: 'LOGOUT' });
         return;
       }
+
+      // A session inside the renewal window is exchanged for a fresh one before
+      // any screen or stream depends on it, so a one-week token never surfaces
+      // as a signed-out app.
+      void ensureFreshSession();
     }
 
     // Local mode: auto-login when no token

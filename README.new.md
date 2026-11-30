@@ -34,3 +34,10 @@ docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' | grep -i postgres
 docker exec -it eigent_postgres psql -U postgres -d eigent
 
 
+
+# git命令
+git pull
+git status
+git add .
+git commit -m "这里写这次修改内容"
+git push

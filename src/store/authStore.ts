@@ -57,12 +57,18 @@ interface AuthInfo {
   username: string;
   email: string;
   user_id?: number | null;
+  /**
+   * Long-lived (30d) companion to the one-week access token. Persisted so an
+   * aged session can be renewed without asking the user to sign in again.
+   */
+  refresh_token?: string | null;
 }
 
 // auth state interface
 interface AuthState {
   // user auth info
   token: string | null;
+  refresh_token: string | null;
   username: string | null;
   email: string | null;
   user_id: number | null;
@@ -193,6 +199,7 @@ const clearAuthForCurrentEnvironment = (
 
   setState({
     token: null,
+    refresh_token: null,
     username: null,
     email: null,
     user_id: null,
@@ -218,6 +225,7 @@ const authStore = create<AuthState>()(
     (set, get) => ({
       // initial state
       token: null,
+      refresh_token: null,
       username: null,
       email: null,
       user_id: null,
@@ -247,7 +255,7 @@ const authStore = create<AuthState>()(
       workerListData: {},
 
       // auth related methods
-      setAuth: ({ token, username, email, user_id }) => {
+      setAuth: ({ token, username, email, user_id, refresh_token }) => {
         const resolvedUserId = user_id ?? userIdFromToken(token);
         const previousUserId = get().user_id;
         if (previousUserId != null && previousUserId !== resolvedUserId) {
@@ -256,6 +264,7 @@ const authStore = create<AuthState>()(
         useSpaceStore.getState().resetForUser(resolvedUserId);
         set({
           token,
+          refresh_token: refresh_token ?? null,
           username,
           email,
           user_id: resolvedUserId,
@@ -275,6 +284,7 @@ const authStore = create<AuthState>()(
         }
         set({
           token: null,
+          refresh_token: null,
           username: null,
           email: null,
           user_id: null,
@@ -449,6 +459,7 @@ const authStore = create<AuthState>()(
         const s = persistedState as
           | {
               token?: unknown;
+              refresh_token?: unknown;
               username?: unknown;
               email?: unknown;
               user_id?: unknown;
@@ -485,6 +496,7 @@ const authStore = create<AuthState>()(
             : {}
           : {
               token: null,
+              refresh_token: null,
               username: null,
               email: null,
               user_id: null,
@@ -559,6 +571,7 @@ const authStore = create<AuthState>()(
       },
       partialize: (state) => ({
         token: state.token,
+        refresh_token: state.refresh_token,
         username: state.username,
         email: state.email,
         user_id: state.user_id,

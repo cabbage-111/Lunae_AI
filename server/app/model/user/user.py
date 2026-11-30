@@ -62,6 +62,9 @@ class LoginResponse(BaseModel):
     email: EmailStr
     user_id: int | None = None
     redirect_url: str | None = None
+    # 30-day companion to the one-week access token. Local auto-login returns
+    # one so the renderer can renew silently instead of forcing a re-login.
+    refresh_token: str | None = None
 
 
 class UserIn(BaseModel):

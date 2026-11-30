@@ -93,7 +93,10 @@ async def auto_login(db_session: Session = Depends(session)) -> LoginResponse:
 
     logger.info("Auto login successful", extra={"user_id": user.id, "email": user.email})
     return LoginResponse(
-        token=create_access_token(user.id), email=user.email, user_id=user.id
+        token=create_access_token(user.id),
+        email=user.email,
+        user_id=user.id,
+        refresh_token=create_refresh_token(user.id),
     )
 
 
@@ -109,8 +112,6 @@ async def by_password(data: LoginByPasswordIn, db_session: Session = Depends(ses
         raise UserException(code.password, _("Account or password error"))
     if user.status == Status.Block:
         raise UserException(code.error, _("Your account has been blocked."))
-    if not user.is_active:
-        raise UserException(code.error, _("Please activate your account via the email link."))
 
     access_token = create_access_token(user.id)
     refresh_token = create_refresh_token(user.id)
@@ -133,8 +134,6 @@ async def refresh(data: RefreshTokenIn, db_session: Session = Depends(session)) 
         raise TokenException(code.token_invalid, _("User not found"))
     if user.status == Status.Block:
         raise UserException(code.error, _("Your account has been blocked."))
-    if not user.is_active:
-        raise UserException(code.error, _("Please activate your account via the email link."))
     if jti:
         ttl = max(0, exp_ts - int(time.time()))
         await blacklist_token(jti, ttl)
