@@ -20,13 +20,21 @@ import type {
 } from 'electron-updater';
 import { createRequire } from 'node:module';
 import {
-  DEFAULT_CDN_RELEASE_BASE_URL,
   getGitHubReleaseChannel,
   getUpdatePlatformDirectory,
-  GitHubReleaseCdnProvider,
 } from './githubReleaseCdnProvider';
 
 const { autoUpdater } = createRequire(import.meta.url)('electron-updater');
+
+// Update feed: GitHub Releases of this repository. To ship an update, bump
+// `version` in package.json and publish a release (see
+// `scripts/publish-release.sh` with GH_TOKEN set).
+//
+// macOS builds per architecture, so each arch reads its own manifest:
+//   arm64 -> latest-arm64-mac.yml, x64 -> latest-x64-mac.yml
+// Windows/Linux read the default channel (latest.yml / latest-linux.yml).
+const UPDATE_OWNER = 'cabbage-111';
+const UPDATE_REPO = 'Lunae_AI';
 
 export function update(win: Electron.BrowserWindow) {
   // When set to false, the update download will be triggered through the API
@@ -74,18 +82,12 @@ export function update(win: Electron.BrowserWindow) {
     return;
   }
 
-  const cdnBaseUrl =
-    process.env.EIGENT_UPDATER_CDN_BASE_URL || DEFAULT_CDN_RELEASE_BASE_URL;
-  const channel = getGitHubReleaseChannel(process.platform, process.arch);
   const feed = {
-    provider: 'custom' as const,
-    updateProvider: GitHubReleaseCdnProvider,
-    owner: 'eigent-ai',
-    repo: 'eigent',
+    provider: 'github' as const,
+    owner: UPDATE_OWNER,
+    repo: UPDATE_REPO,
     releaseType: 'release' as const,
-    channel,
-    cdnBaseUrl,
-    platformDir,
+    channel: getGitHubReleaseChannel(process.platform, process.arch),
   };
 
   autoUpdater.setFeedURL(feed);

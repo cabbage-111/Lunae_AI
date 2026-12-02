@@ -73,8 +73,8 @@
   "publish": [
     {
       "provider": "github",
-      "owner": "eigent-ai",
-      "repo": "eigent",
+      "owner": "cabbage-111",
+      "repo": "Lunae_AI",
       "releaseType": "release"
     }
   ],
