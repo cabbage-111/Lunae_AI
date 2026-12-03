@@ -1,0 +1,26 @@
+LunaeAI
+Copyright 2026 LunaeAI Contributors
+
+This distribution is a secondary development work based on the Eigent
+open-source project (https://github.com/eigent-ai/eigent), which is licensed
+under the Apache License, Version 2.0. The full upstream license text is
+preserved in ./LICENSE.
+
+All new or modified files contributed by this project are Copyright 2026
+LunaeAI Contributors and are licensed under the Apache License, Version 2.0.
+This notice is provided to retain upstream attribution and to disclose the
+modifications in this derivative work.
+
+Upstream attribution: Eigent.AI and the Eigent contributors. Portions of this
+product are derived from CAMEL-AI (https://github.com/camel-ai/camel).
+
+--------------------------------------------------------------------------
+
+LunaeAI
+
+本项目为基于 Eigent 开源项目的二次开发版本。上游项目依据 Apache License 2.0
+授权，完整许可证文本见 ./LICENSE。
+
+本项目新增或修改的内容版权归 LunaeAI Contributors 所有，并同样遵循 Apache
+License 2.0。本文件用于保留上游署名并声明本衍生作品中的修改；源代码中保留的
+Eigent.AI 版权头一并有效。
