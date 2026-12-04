@@ -14,7 +14,6 @@
 
 import { Button } from '@/components/ui/button';
 import { DsIcon } from '@/components/ui/ds-icon';
-import { SITE_URL } from '@/lib';
 import { recordSignUpFailed } from '@/lib/events/appEvents';
 import { useAuthStore } from '@/store/authStore';
 import { useStackApp } from '@stackframe/react';
@@ -35,7 +34,6 @@ import { hasStackKeys } from '@/lib';
 import { useTranslation } from 'react-i18next';
 
 const HAS_STACK_KEYS = hasStackKeys();
-const IS_LOCAL_MODE = import.meta.env.VITE_USE_LOCAL_PROXY === 'true';
 let lock = false;
 export default function SignUp() {
   const host = useHost();
@@ -46,20 +44,9 @@ export default function SignUp() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Local mode: no signup needed, redirect to home
-  useEffect(() => {
-    if (IS_LOCAL_MODE) {
-      navigate('/', { replace: true });
-    }
-  }, [navigate]);
-
-  // Hybrid/app mode without Stack keys: redirect to external signup
-  useEffect(() => {
-    if (!IS_LOCAL_MODE && !HAS_STACK_KEYS) {
-      window.open(`${SITE_URL}/signup`, '_blank', 'noopener,noreferrer');
-      navigate('/login', { replace: true });
-    }
-  }, [navigate]);
+  // The local registration form posts to /api/v1/register on this deployment,
+  // so it is always reachable. The Stack-hosted signup is only an additional
+  // option rendered when Stack keys are configured, never a redirect.
   const [hidePassword, setHidePassword] = useState(true);
   const { t } = useTranslation();
   const [formData, setFormData] = useState({

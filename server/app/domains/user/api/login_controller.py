@@ -38,6 +38,20 @@ router = APIRouter(prefix="/user", tags=["V1 Login"])
 DEFAULT_LOCAL_ADMIN_EMAIL = "admin@local.Lunae.ai"
 LEGACY_LOCAL_ADMIN_EMAIL = "admin@local.eigent.ai"
 
+AUTH_MODE_LOCAL = "local"
+AUTH_MODE_ACCOUNT = "account"
+
+
+def _auto_login_enabled() -> bool:
+    """Whether the single-user local auto-login is allowed on this deployment.
+
+    Auto-login hands out the most recently active account, which is correct for
+    a single-user desktop install but silently collapses every remote user into
+    one identity. It therefore defaults to OFF and must be opted into
+    explicitly with ``AUTH_MODE=local``.
+    """
+    return env("AUTH_MODE", "").strip().lower() == AUTH_MODE_LOCAL
+
 
 @router.post("/dev_login", name="dev login (Swagger only)", include_in_schema=True)
 async def dev_login(username: str | None = Form(default=None), password: str | None = Form(default=None)):
@@ -49,7 +63,14 @@ async def dev_login(username: str | None = Form(default=None), password: str | N
 
 @router.post("/auto-login", name="auto login for local mode")
 async def auto_login(db_session: Session = Depends(session)) -> LoginResponse:
-    """Auto login for fully local mode. Returns most recently active user or creates default."""
+    """Auto login for fully local mode. Returns most recently active user or creates default.
+
+    Disabled unless ``AUTH_MODE=local``; remote deployments must use
+    ``/user/register`` and ``/user/login`` so each client owns its own identity.
+    """
+    if not _auto_login_enabled():
+        raise HTTPException(status_code=404, detail="Local auto-login is disabled")
+
     user = User.by(
         User.status == Status.Normal,
         order_by=User.updated_at.desc(),

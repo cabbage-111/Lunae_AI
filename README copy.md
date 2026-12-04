@@ -32,6 +32,8 @@ docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' | grep -i postgres
 
 # 进入库
 docker exec -it eigent_postgres psql -U postgres -d eigent
+# 让改动生效
+docker compose build api && docker compose up -d api
 
 
 

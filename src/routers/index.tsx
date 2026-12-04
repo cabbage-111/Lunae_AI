@@ -20,6 +20,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 
 import Layout from '@/components/Layout';
 import { warnAuthClearedForEnvironment } from '@/lib/authEnvironment';
+import { IS_LOCAL_AUTH } from '@/lib/authMode';
 import { SESSION_WINDOW_ROUTE } from '@/lib/sessionWindows';
 import {
   LegacyRouteRedirect,
@@ -39,7 +40,7 @@ const NotFound = lazy(() => import('@/pages/NotFound'));
 const RemoteControl = lazy(() => import('@/pages/RemoteControl'));
 const SessionWindow = lazy(() => import('@/pages/SessionWindow'));
 
-const IS_LOCAL_MODE = import.meta.env.VITE_USE_LOCAL_PROXY === 'true';
+const IS_LOCAL_MODE = IS_LOCAL_AUTH;
 const ENABLE_DESKTOP_REMOTE_CONTROL_FALLBACK = isDesktop();
 
 interface AuthState {

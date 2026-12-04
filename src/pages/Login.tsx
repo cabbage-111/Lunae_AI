@@ -13,15 +13,19 @@
 // ========= Copyright 2025-2026 @ Eigent.ai All Rights Reserved. =========
 
 import { Button } from '@/components/ui/button';
+import { DsIcon } from '@/components/ui/ds-icon';
+import { Input } from '@/components/ui/input';
 import { recordSignInFailed } from '@/lib/events/appEvents';
 import { useAuthStore } from '@/store/authStore';
 import { useStackApp } from '@stackframe/react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { proxyFetchGet, proxyFetchPost } from '@/api/http';
 import WindowControls from '@/components/WindowControls';
 import { useHost } from '@/host';
+import { IS_LOCAL_AUTH } from '@/lib/authMode';
 import {
   DESKTOP_LOGIN_CALLBACK_URL,
   getExternalLoginUrl,
@@ -32,7 +36,7 @@ import { useTranslation } from 'react-i18next';
 import background from '@/assets/custom/background.png';
 import lunaeLogo from '@/assets/logo/lunae_icon.png';
 
-const IS_LOCAL_MODE = import.meta.env.VITE_USE_LOCAL_PROXY === 'true';
+const IS_LOCAL_MODE = IS_LOCAL_AUTH;
 let lock = false;
 
 export default function Login() {
@@ -52,6 +56,11 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [generalError, setGeneralError] = useState('');
   const [callbackUrl, setCallbackUrl] = useState<string | null>(null);
+  // Account mode: local email/password sign-in against this deployment.
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [hidePassword, setHidePassword] = useState(true);
+  const [fieldError, setFieldError] = useState('');
   const titlebarRef = useRef<HTMLDivElement>(null);
   const handledWebTokenRef = useRef<string | null>(null);
   const isDesktopHost = !!host?.ipcRenderer && !!host?.electronAPI;
@@ -124,6 +133,84 @@ export default function Login() {
       setIsLoading(false);
     }
   };
+
+  // Account mode - real per-user sign-in against this deployment's backend.
+  // Each client ends up with its own user id, which is what makes the
+  // server-side Space filter (auth.id) actually isolate data.
+  const handlePasswordLogin = useCallback(
+    async (event?: React.FormEvent) => {
+      event?.preventDefault();
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail) {
+        setFieldError(t('layout.please-enter-email-address'));
+        return;
+      }
+      if (!password) {
+        setFieldError(t('layout.please-enter-password'));
+        return;
+      }
+
+      setFieldError('');
+      setGeneralError('');
+      setIsLoading(true);
+      try {
+        const data = await proxyFetchPost('/api/v1/user/login', {
+          email: trimmedEmail,
+          password,
+        });
+
+        const errorMessage = getLoginErrorMessage(data);
+        if (errorMessage) {
+          recordSignInFailed({ reason: 'rejected', method: 'password' });
+          setGeneralError(errorMessage);
+          return;
+        }
+
+        // /user/login answers with `access_token`, not the LoginResponse shape.
+        const token = data?.token || data?.access_token;
+        if (!token) {
+          setGeneralError(
+            t('layout.login-failed-please-check-your-email-and-password')
+          );
+          return;
+        }
+
+        setAuth({
+          token,
+          refresh_token: data?.refresh_token ?? null,
+          email: data?.email || trimmedEmail,
+          username: data?.username || data?.email || trimmedEmail,
+          user_id: data?.user_id ?? null,
+        });
+        setLocalProxyValue(import.meta.env.VITE_USE_LOCAL_PROXY || null);
+        setModelType('cloud');
+        setInitState('done');
+        setIsFirstLaunch(false);
+        navigate(redirectTo, { replace: true });
+      } catch (error) {
+        console.error('Login failed:', error);
+        recordSignInFailed({ reason: 'password_error', method: 'password' });
+        setGeneralError(
+          t('layout.login-failed-please-check-your-email-and-password')
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [
+      email,
+      password,
+      getLoginErrorMessage,
+      navigate,
+      redirectTo,
+      setAuth,
+      setInitState,
+      setIsFirstLaunch,
+      setLocalProxyValue,
+      setModelType,
+      t,
+    ]
+  );
 
   // Hybrid/app mode: handle Stack Auth callback (reuse existing OAuth flow)
   const handleLoginByStack = useCallback(
@@ -346,6 +433,76 @@ export default function Login() {
   }, [host, isDesktopHost]);
 
   // Render local mode: "Start LunaeAI" button only
+  const renderAccountMode = () => (
+    <form
+      onSubmit={handlePasswordLogin}
+      className="relative flex w-80 flex-1 flex-col items-center justify-center pt-8"
+    >
+      <img
+        src={lunaeLogo}
+        className="absolute top-10 left-1/2 h-16 w-16 -translate-x-1/2"
+      />
+      <div className="mb-4 flex w-full items-end justify-between">
+        <div className="text-ds-text-display font-bold text-ds-ink-default-default">
+          {t('layout.login')}
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          onClick={() => navigate('/signup')}
+        >
+          {t('layout.sign-up')}
+        </Button>
+      </div>
+
+      <div className="relative flex w-full flex-col gap-4">
+        <Input
+          id="login-email"
+          title={t('layout.email')}
+          size="default"
+          type="email"
+          required
+          placeholder={t('layout.enter-your-email')}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Input
+          id="login-password"
+          title={t('layout.password')}
+          size="default"
+          type={hidePassword ? 'password' : 'text'}
+          required
+          placeholder={t('layout.enter-your-password')}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          backIcon={
+            hidePassword ? <DsIcon icon={Eye} /> : <DsIcon icon={EyeOff} />
+          }
+          onBackIconClick={() => setHidePassword(!hidePassword)}
+        />
+      </div>
+
+      {(fieldError || generalError) && (
+        <p className="mt-1 mb-4 w-full text-ds-text-body-large text-ds-text-status-error-strong-default">
+          {fieldError || generalError}
+        </p>
+      )}
+
+      <Button
+        size="md"
+        variant="primary"
+        type="submit"
+        className="mt-4 w-full rounded-full"
+        disabled={isLoading}
+      >
+        <span className="flex-1">
+          {isLoading ? t('layout.logging-in') : t('layout.log-in')}
+        </span>
+      </Button>
+    </form>
+  );
+
   const renderLocalMode = () => (
     <div className="relative flex w-80 flex-1 flex-col items-center justify-center pt-8">
       <img
@@ -377,6 +534,10 @@ export default function Login() {
   );
 
   // Render hybrid/app mode: waiting for external login callback
+  // Kept for deployments that still delegate sign-in to a Stack-hosted page.
+  // Account mode renders renderAccountMode() instead, which posts to this
+  // deployment's own /user/login.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const renderHybridMode = () => (
     <div className="relative flex w-80 flex-1 flex-col items-center justify-center pt-8">
       <img
@@ -461,7 +622,7 @@ export default function Login() {
             backgroundPosition: 'center',
           }}
         >
-          {IS_LOCAL_MODE ? renderLocalMode() : renderHybridMode()}
+          {IS_LOCAL_MODE ? renderLocalMode() : renderAccountMode()}
         </div>
       </div>
     </div>
