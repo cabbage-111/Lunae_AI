@@ -16,7 +16,6 @@ import { Button } from '@/components/ui/button';
 import { DsIcon } from '@/components/ui/ds-icon';
 import { recordSignUpFailed } from '@/lib/events/appEvents';
 import { useAuthStore } from '@/store/authStore';
-import { useStackApp } from '@stackframe/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -31,15 +30,13 @@ import lunaeLogo from '@/assets/logo/lunae_icon.png';
 import WindowControls from '@/components/WindowControls';
 import { useHost } from '@/host';
 import { hasStackKeys } from '@/lib';
+import { stackClientApp } from '@/stack/client';
 import { useTranslation } from 'react-i18next';
 
 const HAS_STACK_KEYS = hasStackKeys();
 let lock = false;
 export default function SignUp() {
   const host = useHost();
-  // Always call hooks unconditionally - React Hooks must be called in the same order
-  const stackApp = useStackApp();
-  const app = HAS_STACK_KEYS ? stackApp : null;
   const { setAuth, initState: _initState } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -204,7 +201,10 @@ export default function SignUp() {
       }
     });
     console.log('handleReloadBtn2', type);
-    await app.signInWithOAuth(type);
+    // Oversized for a null check, but the OAuth buttons only render when Stack
+    // keys exist; this guard keeps the flow safe if the keys disappear.
+    if (!stackClientApp) return;
+    await stackClientApp.signInWithOAuth(type);
   };
 
   const handleGetToken = useCallback(
