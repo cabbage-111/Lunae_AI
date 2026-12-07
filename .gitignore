@@ -32,7 +32,6 @@ backend/context_files/
 *.sw?
 
 #lockfile
-package-lock.json
 pnpm-lock.yaml
 yarn.lock
 /test-results/
@@ -57,8 +56,6 @@ client_secret_*.json
 # Local session plans and verification artifacts
 /docs/plans/
 
-# Public directory (large media files)
-public/
 
 # Testing
 coverage/
