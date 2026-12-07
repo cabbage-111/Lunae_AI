@@ -42,11 +42,18 @@ yarn.lock
 .env.local
 .env.production
 .env.development
-# Committed template for packaging. Placeholders only, never real values.
+# Committed templates for every mode. Placeholders only, never real values.
+# The exact-name rules above already skip `.env.*.example`, but keep these
+# negations so a future broader rule (`*.env`, `.env*`) cannot swallow them.
+!.env.example
+!.env.local.example
+!.env.development.example
 !.env.production.example
 # Local backups of env files must never be tracked. `.env.production.bak` was
 # committed by mistake once and shipped a localhost address to testers.
+# No template on purpose: a backup is a copy of a real file, never a start.
 *.bak
+# Guard for OAuth credential drops. No code reads client_secret_*.json today.
 client_secret_*.json
 
 .claude/

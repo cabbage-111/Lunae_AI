@@ -6,6 +6,10 @@ dist/
 wheels/
 *.egg-info
 *.mo
+# Compiled catalogs are committed so a manual `uv run uvicorn` serves zh_CN
+# without a pybabel step. Recompile after editing a .po:
+#   uv run pybabel compile -d lang -l zh_CN
+!lang/**/*.mo
 
 # Virtual environments
 .venv
