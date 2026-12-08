@@ -242,6 +242,7 @@ declare global {
     | 'browser_agent'
     | 'document_agent'
     | 'multi_modal_agent'
+    | 'knowledge_agent'
     | 'social_media_agent'
     | 'single_agent';
 
@@ -250,6 +251,7 @@ declare global {
     browser_agent: 'Browser Agent';
     document_agent: 'Document Agent';
     multi_modal_agent: 'Multi Modal Agent';
+    knowledge_agent: 'Knowledge Agent';
     social_media_agent: 'Social Media Agent';
     single_agent: 'CAMEL Agent';
   }

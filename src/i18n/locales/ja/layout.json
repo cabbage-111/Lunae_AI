@@ -172,6 +172,7 @@
   "developer-agent": "開発者エージェント",
   "browser-agent": "ブラウザエージェント",
   "document-agent": "ドキュメントエージェント",
+  "knowledge-agent": "ナレッジエージェント",
   "multi-modal-agent": "マルチモーダルエージェント",
   "social-media-agent": "ソーシャルメディアエージェント",
   "export-cancelled": "エクスポートがキャンセルされました：",

@@ -74,4 +74,20 @@ export const BASE_WORKFLOW_AGENTS: Agent[] = [
     log: [],
     activeWebviewIds: [],
   },
+  {
+    tasks: [],
+    agent_id: 'knowledge_agent',
+    name: 'Knowledge Agent',
+    tools: [
+      'File Toolkit',
+      'Mark It Down Toolkit',
+      'Search Toolkit',
+      'Human Toolkit',
+      'Terminal Toolkit',
+      'Note Taking Toolkit',
+    ],
+    type: 'knowledge_agent',
+    log: [],
+    activeWebviewIds: [],
+  },
 ];

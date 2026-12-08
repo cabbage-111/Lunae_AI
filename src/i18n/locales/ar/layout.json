@@ -172,6 +172,7 @@
   "developer-agent": "وكيل المطور",
   "browser-agent": "وكيل المتصفح",
   "document-agent": "وكيل المستندات",
+  "knowledge-agent": "وكيل المعرفة",
   "multi-modal-agent": "وكيل متعدد الوسائط",
   "social-media-agent": "وكيل وسائل التواصل الاجتماعي",
   "export-cancelled": "تم إلغاء التصدير:",

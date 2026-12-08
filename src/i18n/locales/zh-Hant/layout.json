@@ -172,6 +172,7 @@
   "developer-agent": "開發者智能體",
   "browser-agent": "瀏覽器智能體",
   "document-agent": "文件智能體",
+  "knowledge-agent": "知識庫智能體",
   "multi-modal-agent": "多模態智能體",
   "social-media-agent": "社群媒體智能體",
   "export-cancelled": "匯出已取消：",

@@ -38,6 +38,7 @@ from app.agent.factory import (
     browser_agent,
     developer_agent,
     document_agent,
+    knowledge_agent,
     mcp_agent,
     multi_modal_agent,
     question_confirm_agent,
@@ -49,7 +50,9 @@ from app.agent.factory.remote_sub_agent import (
 )
 from app.agent.listen_chat_agent import ListenChatAgent
 from app.agent.prompt import (
+    KNOWLEDGE_ASSIGN_NOTICE,
     append_connected_app_mcp_notice,
+    build_knowledge_decompose_notice,
     build_remote_sub_agent_planning_notice,
 )
 from app.agent.toolkit.human_toolkit import HumanToolkit
@@ -99,7 +102,11 @@ from app.utils.agent_memory import (
     record_workforce_memory_snapshot,
 )
 from app.utils.event_loop_utils import set_main_event_loop
-from app.utils.file_utils import get_working_directory, list_files
+from app.utils.file_utils import (
+    build_knowledge_index,
+    get_working_directory,
+    list_files,
+)
 from app.utils.server.sync_step import sync_step
 from app.utils.telemetry.workforce_metrics import WorkforceMetricsCallback
 from app.utils.workforce import Workforce
@@ -2791,6 +2798,12 @@ async def construct_workforce(
         if remote_sub_agent_enabled(options, working_directory)
         else ""
     )
+    # The planner has no file tools, so the inventory below is its only view of
+    # the knowledge base. Without it the planner invents file names and the
+    # knowledge routing guard has nothing real to match against.
+    knowledge_decompose_notice = build_knowledge_decompose_notice(
+        build_knowledge_index()
+    )
 
     # ========================================================================
     # Define agent creation functions
@@ -2819,6 +2832,7 @@ The current date is {agent_current_time(options)}. \
 For any date-related tasks, you MUST use this as \
 the current date.
 {remote_sub_agent_planning_notice}
+{KNOWLEDGE_ASSIGN_NOTICE}
             """,
                 Agents.task_agent: f"""
 You are a helpful task planner.
@@ -2833,6 +2847,7 @@ The current date is {agent_current_time(options)}. \
 For any date-related tasks, you MUST use this as \
 the current date.
 {remote_sub_agent_planning_notice}
+{knowledge_decompose_notice}
         """,
             }.items()
         ]
@@ -2916,6 +2931,7 @@ the current date.
             asyncio.to_thread(
                 partial(multi_modal_agent, options, hands=hands)
             ),
+            asyncio.to_thread(partial(knowledge_agent, options, hands=hands)),
             mcp_agent(options),
         )
     except Exception as e:
@@ -2931,6 +2947,7 @@ the current date.
         developer,
         documenter,
         multi_modaler,
+        knowledge_specialist,
         mcp,
     ) = results
 
@@ -2980,18 +2997,27 @@ the current date.
         searcher,
     )
     workforce.add_single_agent_worker(
-        "Document Agent: A document processing assistant skilled in creating "
-        "and modifying a wide range of file formats. It can generate "
-        "text-based files/reports (Markdown, JSON, YAML, HTML), "
-        "office documents (Word, PDF), presentations (PowerPoint), and "
-        "data files (Excel, CSV).",
+        "Document Agent: Authors NEW deliverables — reports, Word/PDF files, "
+        "PowerPoint decks, Excel/CSV sheets, Markdown, JSON, YAML, HTML. "
+        "Choose it when the user wants a file produced, converted, or edited. "
+        "It does not answer questions about existing reference material.",
         documenter,
     )
     workforce.add_single_agent_worker(
         "Multi-Modal Agent: A specialist in media processing. It can "
-        "analyze images and audio, transcribe speech, download videos, and "
-        "generate new images from text prompts.",
+        "understand image and screenshot content, analyze audio, transcribe "
+        "speech, download videos, and generate new images from text prompts.",
         multi_modaler,
+    )
+    workforce.add_single_agent_worker(
+        "Knowledge Agent: Reads the EXISTING reference files under "
+        "`knowledge/`, including its topic subfolders, and answers questions "
+        "about them with source citations (handbooks, policies, FAQs, resumes, "
+        "internal notes). Choose it when the user asks what the material says, "
+        "wants sources compared, or needs quoted facts. Read-only: it never "
+        "authors or exports files, and it cannot read scanned pages — it "
+        "reports those as unreadable rather than guessing.",
+        knowledge_specialist,
     )
 
     return workforce, mcp

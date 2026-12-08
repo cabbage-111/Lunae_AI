@@ -26,6 +26,11 @@ const agentToolkits: Record<string, string[]> = {
     '# Data Processing ',
     '# Document Creation ',
   ],
+  knowledge_agent: [
+    '# Knowledge Base ',
+    '# Document Reading ',
+    '# Source Citation ',
+  ],
 };
 
 /**

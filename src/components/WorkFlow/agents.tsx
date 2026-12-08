@@ -14,7 +14,7 @@
 
 import { DsIcon } from '@/components/ui/ds-icon';
 import i18n from '@/i18n';
-import { Bird, Bot, CodeXml, FileText, Globe, Image } from 'lucide-react';
+import { Bird, BookOpen, Bot, CodeXml, FileText, Globe, Image } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export type WorkflowAgentType =
@@ -22,6 +22,7 @@ export type WorkflowAgentType =
   | 'browser_agent'
   | 'document_agent'
   | 'multi_modal_agent'
+  | 'knowledge_agent'
   | 'social_media_agent';
 
 /** Backend agent name used by Single Agent SkillToolkit (`Agents.single_agent`). */
@@ -76,6 +77,15 @@ export const agentMap: Record<WorkflowAgentType, AgentDisplayInfo> = {
     borderColor: 'border-ds-hairline-default-default',
     bgColorLight: 'bg-fuchsia-200',
   },
+  knowledge_agent: {
+    name: 'Knowledge Agent',
+    icon: <DsIcon icon={BookOpen} className="text-ds-ink-default-default" />,
+    textColor: 'text-indigo-700',
+    bgColor: 'bg-indigo-700',
+    shapeColor: 'bg-indigo-300',
+    borderColor: 'border-indigo-700',
+    bgColorLight: 'bg-indigo-50',
+  },
   social_media_agent: {
     name: 'Social Media Agent',
     icon: <DsIcon icon={Bird} className="text-ds-ink-default-default" />,
@@ -112,6 +122,11 @@ export const WORKFLOW_AGENT_LIST: {
     id: 'multi_modal_agent',
     name: agentMap.multi_modal_agent.name,
     icon: agentMap.multi_modal_agent.icon,
+  },
+  {
+    id: 'knowledge_agent',
+    name: agentMap.knowledge_agent.name,
+    icon: agentMap.knowledge_agent.icon,
   },
   {
     id: 'social_media_agent',

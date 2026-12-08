@@ -26,6 +26,7 @@
     "workforce": { "kind": "category", "role": "agent-identity" },
     "browser": { "kind": "category", "role": "tool-identity" },
     "terminal": { "kind": "category", "role": "tool-identity" },
-    "document": { "kind": "category", "role": "tool-identity" }
+    "document": { "kind": "category", "role": "tool-identity" },
+    "knowledge": { "kind": "category", "role": "tool-identity" }
   }
 }

@@ -63,9 +63,11 @@ from app.service.task import (
     ActionEndData,
     ActionTaskStateData,
     ActionTimeoutData,
+    Agents,
     get_camel_task,
 )
 from app.utils.event_loop_utils import _schedule_async_task
+from app.utils.file_utils import iter_knowledge_files, resolve_knowledge_source
 from app.utils.single_agent_worker import SingleAgentWorker
 from app.utils.telemetry.workforce_metrics import WorkforceMetricsCallback
 
@@ -77,6 +79,29 @@ _WORKFORCE_PROGRESS_POLL_SECONDS = 30.0
 _WorkforceStepPhase = Literal[
     "queued", "running", "completed", "failed", "cancelled"
 ]
+
+# Verbs that mean "produce a deliverable" rather than "read and report".
+# A subtask naming a knowledge file but asking for one of these stays with the
+# document worker.
+_DELIVERABLE_MARKERS: tuple[str, ...] = (
+    "create ",
+    "generate ",
+    "write ",
+    "export ",
+    "save as",
+    "convert to",
+    "produce ",
+    "draft ",
+    "生成",
+    "创建",
+    "写一份",
+    "写成",
+    "导出",
+    "保存为",
+    "做成",
+    "整理成",
+    "转换成",
+)
 
 
 async def _persist_workforce_subtask_step(
@@ -622,11 +647,104 @@ class Workforce(BaseWorkforce):
     async def _assign_tasks(self, tasks: list[Task]) -> TaskAssignResult:
         return await super()._find_assignee(tasks)
 
+    def _knowledge_worker_node_id(self) -> str | None:
+        """Return the node id of the knowledge worker when registered."""
+        expected = Agents.knowledge_agent.value
+        for child in self._children:
+            worker = getattr(child, "worker", None)
+            agent_name = getattr(worker, "agent_name", None)
+            value = getattr(agent_name, "value", agent_name)
+            if str(value) == expected:
+                node_id = getattr(child, "node_id", None)
+                return str(node_id) if node_id else None
+        return None
+
+    @staticmethod
+    def _reference_file_hints() -> set[str]:
+        """Reference file names and relative paths, used as routing hints.
+
+        Recursive on purpose: a classified library keeps most files in topic
+        folders, and a flat scan would leave the guard blind to all of them.
+        """
+        try:
+            source = resolve_knowledge_source()
+        except OSError:
+            return set()
+        if source is None:
+            return set()
+        hints: set[str] = set()
+        try:
+            for rel, _ in iter_knowledge_files(source):
+                hints.add(rel.name.lower())
+                if rel.stem:
+                    hints.add(rel.stem.lower())
+                if rel.parent.as_posix() not in ("", "."):
+                    hints.add(rel.as_posix().lower())
+        except OSError:
+            return set()
+        return hints
+
+    def _correct_reference_assignments(
+        self, tasks: list[Task], assigned: TaskAssignResult
+    ) -> TaskAssignResult:
+        """Force unambiguous reference-file reads onto the knowledge worker.
+
+        The coordinator picks workers by description similarity, and the
+        document worker also ships MarkItDown, so a lookup subtask can land on
+        the wrong worker. This guard corrects only the unambiguous case: the
+        subtask names a real knowledge file and asks for no deliverable.
+        Fuzzy questions still rely on the routing notices.
+        """
+        knowledge_node_id = self._knowledge_worker_node_id()
+        if knowledge_node_id is None:
+            return assigned
+        hints = self._reference_file_hints()
+        if not hints:
+            return assigned
+
+        corrections: dict[str, str] = {}
+        for item in assigned.assignments:
+            if item.assignee_id == knowledge_node_id:
+                continue
+            task_obj = get_camel_task(item.task_id, tasks)
+            if task_obj is None:
+                continue
+            content = (task_obj.content or "").lower()
+            if not any(hint in content for hint in hints):
+                continue
+            if any(marker in content for marker in _DELIVERABLE_MARKERS):
+                continue
+            corrections[item.task_id] = knowledge_node_id
+
+        if not corrections:
+            return assigned
+
+        logger.warning(
+            "[WF] Corrected reference-read assignments to knowledge worker",
+            extra={
+                "api_task_id": self.api_task_id,
+                "corrected": corrections,
+            },
+        )
+        return TaskAssignResult(
+            assignments=[
+                item.model_copy(
+                    update={
+                        "assignee_id": corrections.get(
+                            item.task_id, item.assignee_id
+                        )
+                    }
+                )
+                for item in assigned.assignments
+            ]
+        )
+
     async def _find_assignee(self, tasks: list[Task]) -> TaskAssignResult:
         # Task assignment phase: send "waiting for execution" notification
         # to the frontend, and send "start execution" notification when the
         # task actually begins execution
         assigned = await self._assign_tasks(tasks)
+        assigned = self._correct_reference_assignments(tasks, assigned)
 
         task_lock = get_task_lock(self.api_task_id)
         for item in assigned.assignments:

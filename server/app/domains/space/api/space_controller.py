@@ -185,7 +185,10 @@ def list_space_projects(
     db_session: Session = Depends(session),
     auth: V1UserAuth = Depends(auth_must),
 ):
-    return SpaceService.list_projects(space_id, auth.id, db_session)
+    try:
+        return SpaceService.list_projects(space_id, auth.id, db_session)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.post("/{space_id}/projects", name="create space project", response_model=ProjectOut)

@@ -39,33 +39,60 @@
 
 ## 快速开始
 
+### 先决条件
+
+- Node.js 18–22、npm
+- [`uv`](https://docs.astral.sh/uv/)：Agent Brain 的 Python 运行时
+- Docker：本地 API 与 PostgreSQL。macOS 上可以用 Colima，先 `colima start`
+
+> **克隆之后必做的一步**：前端的所有地址都来自 `.env.*`。仓库里只有模板，没有真文件。
+> 漏了这一步，界面照样能打开，但每个 `/api/*` 请求都会被打回 5173 自己身上（返回 index.html），
+> 表现为登录没反应、Space 列表空白——控制台不会提示你缺一个 env 文件。
+
 ### 方式 A —— 桌面模式（推荐）
 
 ```bash
+# 1) 前端环境变量（首次，且只需一次）
+cp .env.development.example .env.development
+
+# 2) 本地 API + PostgreSQL（终端 A；首次要 --build，十分钟起步）
+cd server
+cp .env.example .env
+docker compose up -d --build
+curl -f http://localhost:3001/health
+
+# 3) 前端与桌面窗口（终端 B）
+cd ..
 npm install
 npm run dev
 ```
 
-Electron 起桌面窗口，Agent Brain 与本地服务按需拉起。适合日常使用。
+Electron 只负责窗口和 Agent Brain，**不会替你拉起 `:3001` 的 API**，所以第 2 步必须自己起。
+
+首次打开要注册一个本地账号（`server/.env` 默认 `AUTH_MODE=account`）。单机自用可以把它改成
+`AUTH_MODE=local`，改后走自动登录、不出现登录页。
+
+登录后到 **Settings → Models** 填一个模型 API Key，否则任务无法执行。
 
 ### 方式 B —— Web 模式
 
 ```bash
+cp .env.development.example .env.development   # 首次
 npm install
 npm run dev:web        # http://localhost:5173
-npm run build:web      # 生产构建
+npm run build:web      # 生产构建，见下方说明
 ```
 
-适合调界面、做二次开发、在浏览器里验证交互。
+适合调界面、做二次开发、在浏览器里验证交互。Web 模式同样不会拉起 Agent Brain，需要另开一个终端执行「本地闭环」里的终端 1。
+
+> `npm run build:web` 之前先 `cp .env.production.example .env.production` 并填真实地址：`VITE_USE_LOCAL_PROXY` 必须为 `false`，`VITE_BASE_URL` 必须是可公网访问的 `https` 地址。构建本身不会报错——配错的结果是运行时空屏，控制台抛 `VITE_BASE_URL or VITE_PROXY_URL not configured`。
 
 ### 两种方式各给你什么
 
-| 路径          | 桌面窗口 | Web 界面 | 本地闭环 | 打包分发               |
-| ----------- | ---- | ------ | ---- | ------------------ |
-| A —— 桌面模式   | ✅    | ✅      | ✅    | ✅ electron-builder |
-| B —— Web 模式 | ❌    | ✅      | ✅    | ❌                  |
-
-环境要求：Node.js 18–22、npm、[`uv`](https://docs.astral.sh/uv/)、Docker。macOS 上可以用 Colima 作为 Docker 运行时。
+| 路径          | 桌面窗口 | Web 界面 | 本地闭环          | 打包分发               |
+| ----------- | ---- | ------ | ------------- | ------------------ |
+| A —— 桌面模式   | ✅    | ✅      | ✅ 需先起 server | ✅ electron-builder |
+| B —— Web 模式 | ❌    | ✅      | ✅ 需先起 server | ❌                  |
 
 ## 本地闭环
 
@@ -84,6 +111,7 @@ docker compose up -d
 curl -f http://localhost:3001/health
 
 # 终端 3 —— 前端
+cp .env.development.example .env.development   # 首次运行
 npm run dev:web
 ```
 

@@ -83,6 +83,14 @@ export default function WorkforceMenu({
         log: [],
         activeWebviewIds: [],
       },
+      {
+        tasks: [],
+        agent_id: 'knowledge_agent',
+        name: t('layout.knowledge-agent'),
+        type: 'knowledge_agent',
+        log: [],
+        activeWebviewIds: [],
+      },
     ],
     [t]
   );

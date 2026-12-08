@@ -413,6 +413,7 @@ class Agents(str, Enum):
     browser_agent = "browser_agent"
     document_agent = "document_agent"
     multi_modal_agent = "multi_modal_agent"
+    knowledge_agent = "knowledge_agent"
     social_media_agent = "social_media_agent"
     mcp_agent = "mcp_agent"
     single_agent = "single_agent"

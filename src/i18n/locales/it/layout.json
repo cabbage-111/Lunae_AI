@@ -181,6 +181,7 @@
   "developer-agent": "Agente Sviluppatore",
   "browser-agent": "Agente browser",
   "document-agent": "Agente Documenti",
+  "knowledge-agent": "Agente della Conoscenza",
   "multi-modal-agent": "Agente Multi Modale",
   "social-media-agent": "Agente Social Media",
   "export-cancelled": "Esportazione annullata:",
